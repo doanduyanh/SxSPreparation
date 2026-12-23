@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lịch mùa Sword x Staff</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%23b4541f%27/%3E%3Cpath d=%27M9 23 23 9M20 9h3v3M11 9l12 14%27 stroke=%27%23fff%27 stroke-width=%273%27 fill=%27none%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
+<meta name="description" content="Dòng thời gian mùa giải, phó bản, mốc tích trữ tài nguyên cho Sword x Staff server SEA/VN.">
+<style>
+:root {
+  --bg: #f6f5f1; --card: #ffffff; --fg: #1d1f24; --muted: #5f6470; --line: #dcd9d0; --accent: #b4541f;
+  --c-season: #7a3fc4; --c-hoard: #b4541f; --c-dungeon: #c0303a; --c-feature: #1f7a5a; --c-tip: #2a6bb4;
+  --hi: #1f7a3a; --mid: #9a6a00; --lo: #b02a2a; --now: #d9480f;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15171b; --card: #1e2127; --fg: #e8e6e1; --muted: #a2a6ae; --line: #343841; --accent: #f08a4b;
+    --c-season: #b48cf0; --c-hoard: #f08a4b; --c-dungeon: #f0707a; --c-feature: #5fcf9f; --c-tip: #7ab0f0;
+    --hi: #6fd08a; --mid: #e8b84a; --lo: #f07a7a; --now: #ff8a4c;
+  }
+  :root:not([data-theme="light"]) .dot, :root:not([data-theme="light"]) .now span { color: #15171b; }
+}
+:root[data-theme="dark"] .dot, :root[data-theme="dark"] .now span { color: #15171b; }
+:root[data-theme="dark"] {
+  --bg: #15171b; --card: #1e2127; --fg: #e8e6e1; --muted: #a2a6ae; --line: #343841; --accent: #f08a4b;
+  --c-season: #b48cf0; --c-hoard: #f08a4b; --c-dungeon: #f0707a; --c-feature: #5fcf9f; --c-tip: #7ab0f0;
+  --hi: #6fd08a; --mid: #e8b84a; --lo: #f07a7a; --now: #ff8a4c;
+}
+* { box-sizing: border-box; }
+.anchor { font-size: .85rem; color: var(--muted); }
+.err { color: var(--lo); display: block; min-height: 1.2em; }
+input[aria-invalid="true"] { outline: 2px solid var(--lo); }
+/* .inputs input (0,1,1) thắng .native-pick (0,1,0) → ô ẩn bị width:100% gây tràn ngang; nên chọn lại cùng độ đặc hiệu. */
+.native-pick, .inputs .native-pick { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: anywhere; }
+main, header, footer { max-width: 960px; margin: 0 auto; padding: 0 16px; }
+header { padding-top: 20px; }
+h1 { font-size: 1.5rem; margin: 0 0 4px; }
+h2 { font-size: 1.2rem; margin: 28px 0 10px; border-bottom: 2px solid var(--line); padding-bottom: 4px; }
+h3 { font-size: 1rem; margin: 2px 0 4px; }
+.sub { color: var(--muted); margin: 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 14px; }
+.inputs label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: 4px; }
+.inputs input, .inputs select { width: 100%; padding: 8px; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+.row { display: flex; gap: 8px; align-items: center; }
+button { font: inherit; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
+button:hover { border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#status { margin-top: 12px; display: grid; gap: 2px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 12px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; background: var(--card); cursor: pointer; font-size: .9rem; }
+.chip span { color: var(--cc); font-weight: 700; }
+.cat-season { --cc: var(--c-season); } .cat-hoard { --cc: var(--c-hoard); } .cat-dungeon { --cc: var(--c-dungeon); }
+.cat-feature { --cc: var(--c-feature); } .cat-tip { --cc: var(--c-tip); }
+#timeline { list-style: none; margin: 0; padding: 0 0 0 4px; border-left: 2px solid var(--line); }
+.ev { display: flex; gap: 10px; margin: 0 0 10px -15px; }
+.dot { flex: 0 0 28px; height: 28px; border-radius: 50%; background: var(--cc); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .85rem; }
+.ev .body { flex: 1; min-width: 0; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--cc); border-radius: 8px; padding: 8px 12px; }
+.ev.past .body { opacity: .55; }
+.ev.next .body { box-shadow: 0 0 0 2px var(--cc); }
+.ev p { margin: 4px 0; }
+.meta { font-size: .85rem; color: var(--muted); }
+.cd { color: var(--fg); }
+.ev.past .cd { color: var(--muted); font-weight: 400; }
+.tags { font-size: .8rem; display: flex; flex-wrap: wrap; gap: 6px; }
+.tags .cat { color: var(--cc); font-weight: 700; }
+.conf, .est, .nexttag { font-size: .75rem; padding: 0 6px; border-radius: 4px; border: 1px solid currentColor; white-space: nowrap; }
+.conf-hi { color: var(--hi); } .conf-mid { color: var(--mid); } .conf-lo { color: var(--lo); }
+.est { color: var(--mid); font-style: italic; }
+.nexttag { color: var(--cc); font-weight: 700; }
+.src { font-size: .8rem; color: var(--muted); }
+.src a { color: var(--muted); }
+.titles { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
+.tbtn { width: 100%; text-align: left; padding: 6px 10px; }
+.empty { margin: 0 0 10px 12px; color: var(--muted); }
+#detail { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--fg); overflow: hidden; }
+#detail[open] { display: flex; flex-direction: column; }
+#detail::backdrop { background: rgba(0, 0, 0, .5); }
+#detail header { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); max-width: none; margin: 0; }
+#detail h3 { margin: 0; font-size: 1.05rem; }
+#detailBody { overflow: auto; padding: 12px 16px; }
+#detailBody dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0 0 8px; }
+#detailBody dt { color: var(--muted); }
+#detailBody dd { margin: 0; }
+@media (max-width: 480px) { #detailBody dl { grid-template-columns: 1fr; gap: 0; } #detailBody dd { margin-bottom: 6px; } }
+.now { margin: 6px 0 14px -11px; display: flex; align-items: center; }
+.now span { background: var(--now); color: #fff; font-weight: 700; font-size: .85rem; padding: 3px 10px; border-radius: 999px; }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: var(--bg); position: sticky; top: 0; }
+tr.past td { opacity: .55; }
+ul.checks, ol.checks { padding-left: 4px; list-style: none; margin: 0 0 8px; }
+ol.checks { counter-reset: n; }
+ol.checks li { counter-increment: n; }
+ol.checks li label::before { content: counter(n) ". "; font-weight: 700; }
+.checks li { margin: 4px 0; }
+.checks label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.checks input { margin-top: 4px; flex: none; }
+.checks input:checked + * , .checks label:has(input:checked) { color: var(--muted); text-decoration: line-through; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+footer { color: var(--muted); font-size: .85rem; padding-top: 24px; padding-bottom: 32px; }
+@media (max-width: 480px) {
+  body { font-size: 14px; }
+  .responsive thead { display: none; }
+  .responsive tr { display: block; border-bottom: 1px solid var(--line); padding: 6px 0; }
+  .responsive td { display: block; border: 0; padding: 2px 8px; }
+  .responsive td[data-l]::before { content: attr(data-l) ": "; color: var(--muted); }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Lịch mùa Sword x Staff (SEA/VN)</h1>
+  <p class="sub">Nhập ngày mở server để xem các mốc mùa giải, phó bản và thời điểm tích trữ tài nguyên. Giờ hiển thị là giờ Việt Nam (UTC+7); reset và đổi mùa lúc 06:00.</p>
+  <div class="card inputs">
+    <div>
+      <label for="fmt">Định dạng ngày</label>
+      <select id="fmt"><option value="dmy">dd/mm/yyyy</option><option value="mdy">mm/dd/yyyy</option></select>
+    </div>
+    <div>
+      <label for="open">Ngày mở server</label>
+      <div class="row"><input type="text" id="open" inputmode="numeric" autocomplete="off" aria-describedby="openErr" required><button type="button" id="openPick" aria-label="Chọn ngày mở server từ lịch">📅</button></div>
+      <input type="date" id="openNative" tabindex="-1" aria-hidden="true" class="native-pick">
+      <small id="openErr" class="err" aria-live="polite"></small>
+    </div>
+    <div>
+      <label for="now">Hôm nay (giờ VN)</label>
+      <div class="row"><input type="text" id="now" inputmode="numeric" autocomplete="off" aria-describedby="nowErr"><button type="button" id="nowBtn">Bây giờ</button></div>
+      <small id="nowErr" class="err" aria-live="polite"></small>
+    </div>
+  </div>
+  <div class="card" id="status" aria-live="polite"></div>
+</header>
+
+<main>
+  <section aria-labelledby="h-tl">
+    <h2 id="h-tl">Dòng thời gian</h2>
+    <div class="toolbar">
+      <div id="filters" class="toolbar" role="group" aria-label="Lọc theo loại mốc" style="margin:0"></div>
+      <label class="chip"><input type="checkbox" id="hidePast"> Ẩn mốc đã qua</label>
+      <button type="button" id="jumpNow">Tới "Bây giờ"</button>
+    </div>
+    <ol id="timeline" aria-label="Các mốc theo thời gian"></ol>
+  </section>
+
+  <section aria-labelledby="h-dg">
+    <h2 id="h-dg">Phó bản hằng ngày</h2>
+    <ul id="dungeonRules"></ul>
+    <div class="tablewrap">
+      <table class="responsive">
+        <caption class="sub" style="text-align:left;padding:6px 8px">Ngày mở tính theo ngày mở server đã nhập. "ư.t." = ước tính (mùa 4 trở đi).</caption>
+        <thead><tr><th>Mùa</th><th>Phó bản</th><th>Ngày server / ngày mùa</th><th>Mở lúc</th><th>Điều kiện (Lv · lực chiến theo độ khó)</th><th>Tin cậy</th></tr></thead>
+        <tbody id="dungeonRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-ft">
+    <h2 id="h-ft">Tính năng mở theo cấp</h2>
+    <p class="sub">Các mốc này phụ thuộc cấp nhân vật, không phải ngày. Mốc theo ngày server (chuyển nghề, bản đồ mùa, gacha) nằm trên dòng thời gian.</p>
+    <div class="tablewrap">
+      <table class="responsive">
+        <thead><tr><th>Lv</th><th>Tính năng</th><th>Yêu cầu / ghi chú</th><th>Tin cậy</th><th>Nguồn</th></tr></thead>
+        <tbody id="levelRows"></tbody>
+      </table>
+    </div>
+    <h3 style="margin-top:16px">Giới hạn cấp theo mùa</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Giai đoạn</th><th>Bậc cao nhất</th><th>Cấp trần</th><th>Cấp Mùa Giải thêm</th></tr></thead>
+        <tbody id="capRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-ck">
+    <h2 id="h-ck">Checklist</h2>
+    <div class="grid2">
+      <div class="card"><h3>Cuối mùa</h3><div id="checkEnd"></div></div>
+      <div class="card"><h3>Đầu mùa (theo thứ tự)</h3><ol class="checks" id="checkStart"></ol></div>
+    </div>
+    <p><button type="button" id="resetChecks">Bỏ đánh dấu tất cả</button></p>
+  </section>
+</main>
+
+<footer>
+  <p>Dữ liệu tổng hợp từ cộng đồng (wiki fan, guide, YouTube), không phải thông báo chính thức của nhà phát hành. Ngày thật có thể lệch ±1 ngày theo server, sự kiện Tiếp Sức Kết Nối (Nexus Surge) có thể kéo mùa mới đến sớm hơn. Mùa 4 trở đi dùng độ dài mùa người chơi báo (~109–115 ngày, khớp bảng qymaple; ước tính); bảng game cho 101 ngày/mùa nên có thể sớm hơn ~11–27 ngày.</p>
+  <p>Độ tin cậy: <span class="conf conf-hi">cao</span> 2+ nguồn độc lập khớp hoặc dữ liệu game · <span class="conf conf-mid">trung bình</span> 1 nguồn tốt hoặc suy ra từ nhiều nguồn · <span class="conf conf-lo">thấp</span> 1 nguồn yếu, ước tính hoặc mâu thuẫn.</p>
+</footer>
+<dialog id="detail" aria-labelledby="detailTitle">
+  <header><h3 id="detailTitle"></h3><button type="button" id="detailClose" aria-label="Đóng">Đóng</button></header>
+  <div id="detailBody"></div>
+</dialog>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
