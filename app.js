@@ -143,8 +143,78 @@ function dungeonCond(d) {
   return out;
 }
 
+// ---------------- Skill (thuần, test được) ----------------
+// Bỏ dấu + hạ chữ + đ→d: "Hủy Diệt" -> "huy diet".
+function normalizeSearch(s) {
+  return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+}
+// "163.52%" / "DMG 43.6%" -> 163.52; không có số -> null
+function parseDmg(v) {
+  const m = /-?\d+(?:\.\d+)?/.exec(v == null ? '' : String(v));
+  return m ? parseFloat(m[0]) : null;
+}
+// Skill: { s: [[label, [6 giá trị theo phẩm chất]]] }. Giá trị stat "DMG" ở phẩm chất r (null nếu không có).
+function skillDmg(sk, r) {
+  const st = (sk.s || []).find((x) => x[0] === 'DMG');
+  return st ? st[1][r] : null;
+}
+const skillDmgNum = (sk, r) => parseDmg(skillDmg(sk, r));
+// Mọi chỉ số ở phẩm chất r: "DMG 51.45% | Poise break 3"; null nếu skill không có số theo bậc.
+function skillStatsText(sk, r) {
+  return sk.s && sk.s.length ? sk.s.map((x) => x[0] + ' ' + x[1][r]).join(' | ') : null;
+}
+const skillName = (sk) => sk.vi || sk.en;
+// opts: { line, branch, tierMin, tierMax, classId, kind (0|1|undefined), elements:[id|'none'] (OR), tags:[id] (AND), q, tagsMeta }
+// branch kèm class T1 của dây (tổ tiên chung). Tìm chữ khớp tên VN/EN hoặc tên tag (VN/EN) của skill.
+function filterSkills(skills, classes, opts, tagsMeta) {
+  const o = opts || {}, cls = new Map(classes.map((c) => [c.id, c]));
+  const q = normalizeSearch(o.q), meta = new Map((tagsMeta || o.tagsMeta || []).map((t) => [t.id, normalizeSearch(t.vi + ' ' + t.en)]));
+  const lo = o.tierMin || 1, hi = o.tierMax || 99, els = o.elements || [], tg = o.tags || [];
+  return skills.filter((sk) => {
+    const c = cls.get(sk.c); if (!c) return false;
+    if (o.line && c.line !== o.line) return false;
+    if (o.branch && c.branch !== o.branch && c.tier !== 1) return false;
+    if (c.tier < lo || c.tier > hi) return false;
+    if (o.classId && sk.c !== o.classId) return false;
+    if (o.kind === 0 || o.kind === 1) { if (sk.k !== o.kind) return false; }
+    if (els.length && !els.some((e) => (e === 'none' ? !sk.e.length : sk.e.includes(e)))) return false;
+    if (tg.length && !tg.every((t) => sk.t.includes(t))) return false;
+    if (q) {
+      const hay = normalizeSearch(sk.vi) + ' ' + normalizeSearch(sk.en) + ' ' + sk.t.map((t) => meta.get(t) || '').join(' ');
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+// key: name | class | kind | element | dmg. dir: 1 tăng, -1 giảm. dmg null luôn đứng cuối. Trả mảng mới, sort ổn định.
+function sortSkills(skills, key, dir, ctx) {
+  const d = dir === -1 ? -1 : 1, cls = new Map(((ctx && ctx.classes) || []).map((c) => [c.id, c])), r = (ctx && ctx.rarity) || 0;
+  const cmpS = (a, b) => String(a).localeCompare(String(b), 'vi');
+  const cn = (sk) => { const c = cls.get(sk.c); return c ? (c.vi || c.en) : ''; };
+  const tier = (sk) => { const c = cls.get(sk.c); return c ? c.tier : 99; };
+  const by = {
+    name: (a, b) => cmpS(skillName(a), skillName(b)),
+    class: (a, b) => tier(a) - tier(b) || cmpS(cn(a), cn(b)) || cmpS(skillName(a), skillName(b)),
+    kind: (a, b) => a.k - b.k || cmpS(skillName(a), skillName(b)),
+  };
+  if (key === 'element') {
+    // Theo tên VN hiển thị của nguyên tố đầu tiên (ctx.elements); skill không nguyên tố luôn cuối, cả 2 chiều.
+    const en = new Map(((ctx && ctx.elements) || []).map((e) => [e.id, e.vi || e.id]));
+    const v = skills.map((sk, i) => ({ sk, i, n: sk.e.length ? en.get(sk.e[0]) || sk.e[0] : null }));
+    v.sort((a, b) => (a.n == null) - (b.n == null) || (a.n == null ? 0 : cmpS(a.n, b.n) * d) || cmpS(skillName(a.sk), skillName(b.sk)) || a.i - b.i);
+    return v.map((x) => x.sk);
+  }
+  if (key === 'dmg') {
+    const v = skills.map((sk, i) => ({ sk, i, n: skillDmgNum(sk, r) }));
+    v.sort((a, b) => (a.n == null) - (b.n == null) || (a.n == null ? 0 : (a.n - b.n) * d) || a.i - b.i);
+    return v.map((x) => x.sk);
+  }
+  const f = by[key] || by.name;
+  return skills.map((sk, i) => [sk, i]).sort((a, b) => f(a[0], b[0]) * d || a[1] - b[1]).map((x) => x[0]);
+}
+
 if (typeof module !== 'undefined') {
-  module.exports = { dungeonCond, vnDateKey, isPastDay, groupMilestones, dayStart, serverDayAt, seasonOfDay, anchorMs, expandMilestones, buildTimeline, parseVN, toVNInput, fmtVN, countdown, anchorText, toSeasonText, parseUserDate, isoToUser, msToUser };
+  module.exports = { normalizeSearch, parseDmg, skillDmg, skillDmgNum, skillStatsText, filterSkills, sortSkills, dungeonCond, vnDateKey, isPastDay, groupMilestones, dayStart, serverDayAt, seasonOfDay, anchorMs, expandMilestones, buildTimeline, parseVN, toVNInput, fmtVN, countdown, anchorText, toSeasonText, parseUserDate, isoToUser, msToUser };
 }
 
 // ---------------- UI ----------------
@@ -327,6 +397,180 @@ if (typeof document !== 'undefined') {
   });
   $('resetChecks').addEventListener('click', () => { state.checks = {}; store.set('checks', {}); renderStatic(); });
 
+  // ---------- Tab + trang Skill ----------
+  const SK = typeof SXS_SKILLS !== 'undefined' ? SXS_SKILLS : null;
+  const TABS = ['timeline', 'skills'];
+  let skReady = false;
+  function setTab(t, focus) {
+    if (!TABS.includes(t) || (t === 'skills' && !SK)) t = 'timeline';
+    for (const k of TABS) {
+      const b = $('tab-' + k);
+      b.setAttribute('aria-selected', k === t ? 'true' : 'false'); b.tabIndex = k === t ? 0 : -1; $('panel-' + k).hidden = k !== t;
+    }
+    store.set('tab', t);
+    try { history.replaceState(null, '', t === 'skills' ? '#skills' : location.pathname + location.search); } catch (e) { /* file:// */ }
+    if (focus) $('tab-' + t).focus();
+    if (t === 'skills' && !skReady) initSkills();
+  }
+  document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) setTab(b.dataset.tab); });
+  document.querySelector('.tabs').addEventListener('keydown', (e) => {
+    const i = TABS.indexOf(document.activeElement && document.activeElement.dataset.tab); if (i < 0) return;
+    const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (j == null) return; e.preventDefault(); setTab(TABS[(j + TABS.length) % TABS.length], true);
+  });
+  window.addEventListener('hashchange', () => { if (location.hash === '#skills') setTab('skills'); else if (location.hash === '') setTab('timeline'); });
+
+  const KIND_L = ['Kỹ Thuật', 'Bí Thuật'], KIND_EN = ['Technique', 'Charm'];
+  const TARGET_L = { enemy_single: '1 địch', enemies_aoe: 'Nhiều địch / vùng', self: 'Bản thân', allies: 'Đồng đội', passive: 'Bị động' };
+  const SORTS = [['class', 'Class / tier'], ['name', 'Tên'], ['kind', 'Loại'], ['element', 'Nguyên tố'], ['dmg', 'Sát thương']];
+  const LINES = [['warrior', 'Chiến Binh'], ['mage', 'Pháp Sư']];
+  const PAGE = 100;
+  let skOpenId = null, SKS = null, clsMap, elMap, tagMap;
+  const cName = (c) => c.vi || c.en;
+  const cFull = (c) => 'T' + c.tier + ' · ' + cName(c) + (c.vi ? ' (' + c.en + ')' : '');
+  const opt = (v, t, sel) => '<option value="' + esc(v) + '"' + (sel ? ' selected' : '') + '>' + esc(t) + '</option>';
+
+  function skDefaults() { return { q: '', line: '', branch: '', tmin: 1, tmax: 8, cls: '', kind: '', rar: 0, els: [], tags: [], sort: 'class', dir: 1, shown: PAGE }; }
+  // Đọc lại state đã lưu: giá trị lạ → mặc định.
+  function skLoad() {
+    const v = store.get('sk', {}), d = skDefaults(), ok = v && typeof v === 'object' ? v : {};
+    const pick = (k, allowed) => { if (allowed.includes(ok[k])) d[k] = ok[k]; };
+    pick('line', ['', ...LINES.map((l) => l[0])]);
+    pick('branch', ['', ...SK.classes.filter((c) => c.tier === 2).map((c) => c.branch)]);
+    pick('cls', ['', ...SK.classes.map((c) => c.id)]);
+    pick('kind', ['', '0', '1']); pick('sort', SORTS.map((s) => s[0]));
+    pick('rar', SK.rarities.map((_, i) => i)); pick('dir', [1, -1]);
+    pick('tmin', [1, 2, 3, 4, 5, 6, 7, 8]); pick('tmax', [1, 2, 3, 4, 5, 6, 7, 8]);
+    if (typeof ok.q === 'string') d.q = ok.q.slice(0, 80);
+    if (Array.isArray(ok.els)) d.els = ok.els.filter((e) => e === 'none' || elMap.has(e));
+    if (Array.isArray(ok.tags)) d.tags = ok.tags.filter((t) => tagMap.has(t));
+    if (d.tmin > d.tmax) { d.tmin = 1; d.tmax = 8; }
+    return d;
+  }
+  const skSave = () => { const { shown, ...rest } = SKS; store.set('sk', rest); };
+  const skOpts = () => ({ q: SKS.q, line: SKS.line, branch: SKS.branch, tierMin: SKS.tmin, tierMax: SKS.tmax, classId: SKS.cls,
+    kind: SKS.kind === '' ? undefined : +SKS.kind, elements: SKS.els, tags: SKS.tags });
+
+  function initSkills() {
+    skReady = true;
+    clsMap = new Map(SK.classes.map((c) => [c.id, c])); elMap = new Map(SK.elements.map((e) => [e.id, e])); tagMap = new Map(SK.tags.map((t) => [t.id, t]));
+    SKS = skLoad();
+    const tiers = [1, 2, 3, 4, 5, 6, 7, 8];
+    $('sTmin').innerHTML = tiers.map((t) => opt(t, 'T' + t)).join(''); $('sTmax').innerHTML = $('sTmin').innerHTML;
+    $('sKind').innerHTML = opt('', 'Tất cả') + KIND_L.map((k, i) => opt(i, k + ' (' + KIND_EN[i] + ')')).join('');
+    $('sRar').innerHTML = SK.rarities.map((r, i) => opt(i, r)).join('');
+    $('sSort').innerHTML = SORTS.map((s) => opt(s[0], s[1])).join('');
+    $('sLine').innerHTML = opt('', 'Tất cả') + LINES.map((l) => opt(l[0], l[1])).join('');
+    $('sEl').innerHTML = SK.elements.concat([{ id: 'none', vi: 'Không nguyên tố' }]).map((e) =>
+      '<label class="chip"><input type="checkbox" value="' + esc(e.id) + '"> ' + esc(e.vi) + '</label>').join('');
+    const tg = SK.tags.filter((t) => !t.auto).concat(SK.tags.filter((t) => t.auto));
+    $('sTags').innerHTML = tg.map((t) => '<label class="chip" title="' + esc(t.def) + '"><input type="checkbox" value="' + esc(t.id) + '"> ' +
+      esc(t.vi) + (t.auto ? ' <small>(tự gán)</small>' : '') + '</label>').join('');
+    skSync(); skRender();
+  }
+  // Đổ state → control; dựng lại option Nhánh/Class theo dây + tier.
+  function skSync() {
+    const S = SKS;
+    if (S.branch && S.line && clsMap.get(S.branch).line !== S.line) S.branch = '';
+    const br = SK.classes.filter((c) => c.tier === 2 && (!S.line || c.line === S.line));
+    $('sBranch').innerHTML = opt('', 'Tất cả') + br.map((c) => opt(c.branch, cName(c) + (S.line ? '' : ' · ' + (c.line === 'mage' ? 'Pháp Sư' : 'Chiến Binh')), c.branch === S.branch)).join('');
+    const cl = filterClassOptions();
+    if (S.cls && !cl.some((c) => c.id === S.cls)) S.cls = '';
+    $('sClass').innerHTML = opt('', 'Tất cả') + cl.map((c) => opt(c.id, cFull(c), c.id === S.cls)).join('');
+    $('sq').value = S.q; $('sLine').value = S.line; $('sTmin').value = S.tmin; $('sTmax').value = S.tmax;
+    $('sKind').value = S.kind; $('sRar').value = S.rar; $('sSort').value = S.sort;
+    $('sDir').textContent = S.dir === 1 ? '↑ Tăng' : '↓ Giảm';
+    for (const [id, arr] of [['sEl', S.els], ['sTags', S.tags]]) {
+      for (const i of $(id).querySelectorAll('input')) { i.checked = arr.includes(i.value); i.parentNode.classList.toggle('on', i.checked); }
+    }
+  }
+  function filterClassOptions() {
+    const S = SKS;
+    return SK.classes.filter((c) => c.tier >= S.tmin && c.tier <= S.tmax && (!S.line || c.line === S.line) && (!S.branch || c.branch === S.branch || c.tier === 1));
+  }
+  const skStats = (sk) => skillStatsText(sk, SKS.rar);
+  function skRender() {
+    const S = SKS;
+    const list = sortSkills(filterSkills(SK.skills, SK.classes, skOpts(), SK.tags), S.sort, S.dir, { classes: SK.classes, rarity: S.rar, elements: SK.elements });
+    $('sCount').textContent = list.length + ' / ' + SK.skills.length + ' skill';
+    $('sEmpty').hidden = list.length > 0;
+    const heads = [['name', 'Skill'], ['class', 'Class'], ['kind', 'Loại'], ['element', 'Nguyên tố'], [null, 'Hiệu ứng'], ['dmg', 'Sát thương (' + SK.rarities[S.rar] + ')']];
+    $('sHead').innerHTML = heads.map((h) => '<th scope="col"' + (h[0] && h[0] === S.sort ? ' aria-sort="' + (S.dir === 1 ? 'ascending' : 'descending') + '"' : '') + '>' +
+      (h[0] ? '<button type="button" data-sort="' + h[0] + '">' + esc(h[1]) + (h[0] === S.sort ? (S.dir === 1 ? ' ↑' : ' ↓') : '') + '</button>' : esc(h[1])) + '</th>').join('');
+    const rows = list.slice(0, S.shown);
+    $('sRows').innerHTML = rows.map((sk) => {
+      const c = clsMap.get(sk.c), txt = skStats(sk), dim = sk.sr > S.rar;
+      return '<tr><td><button type="button" class="sn" data-id="' + esc(sk.id) + '">' + esc(skillName(sk)) + '</button>' +
+        (sk.vi ? '<span class="en">' + esc(sk.en) + '</span>' : '') + '</td>' +
+        td('Class', esc(cName(c)) + ' · T' + c.tier) + td('Loại', KIND_L[sk.k]) +
+        td('Nguyên tố', sk.e.length ? esc(sk.e.map((e) => elMap.get(e).vi).join(', ')) : '—') +
+        td('Hiệu ứng', sk.t.map((t) => { const m = tagMap.get(t); return '<span class="tg' + (m.auto ? ' auto' : '') + '" title="' + esc(m.def) + '">' + esc(m.vi) + '</span>'; }).join('') || '—') +
+        td('Sát thương', txt ? '<span' + (dim ? ' class="dim" title="Thấp hơn phẩm chất khởi đầu (' + esc(SK.rarities[sk.sr]) + ')"' : '') + '>' + esc(txt) + '</span>'
+          : '<span class="meta" title="Nguồn không có số theo bậc, xem mô tả">—</span>') + '</tr>';
+    }).join('');
+    $('sMore').hidden = list.length <= rows.length;
+    $('sMore').textContent = 'Hiện thêm (' + (list.length - rows.length) + ' skill)';
+  }
+  // Mọi thay đổi bộ lọc: lưu, đồng bộ control, vẽ lại từ đầu danh sách.
+  const skChange = (fn) => { fn(SKS); SKS.shown = PAGE; skSave(); skSync(); skRender(); };
+  const bind = (id, ev, fn) => $(id).addEventListener(ev, (e) => skChange((S) => fn(S, e.target)));
+  bind('sq', 'input', (S, t) => { S.q = t.value.slice(0, 80); });
+  bind('sLine', 'change', (S, t) => { S.line = t.value; });
+  bind('sBranch', 'change', (S, t) => { S.branch = t.value; if (t.value) S.line = clsMap.get(t.value).line; });
+  bind('sTmin', 'change', (S, t) => { S.tmin = +t.value; if (S.tmax < S.tmin) S.tmax = S.tmin; });
+  bind('sTmax', 'change', (S, t) => { S.tmax = +t.value; if (S.tmin > S.tmax) S.tmin = S.tmax; });
+  bind('sClass', 'change', (S, t) => { S.cls = t.value; });
+  bind('sKind', 'change', (S, t) => { S.kind = t.value; });
+  bind('sRar', 'change', (S, t) => { S.rar = +t.value; });
+  bind('sSort', 'change', (S, t) => { S.sort = t.value; S.dir = t.value === 'dmg' ? -1 : 1; });
+  bind('sDir', 'click', (S) => { S.dir = -S.dir; });
+  const chipBind = (id, key) => $(id).addEventListener('change', () => skChange((S) => { S[key] = [...$(id).querySelectorAll('input:checked')].map((i) => i.value); }));
+  chipBind('sEl', 'els'); chipBind('sTags', 'tags');
+  $('sReset').addEventListener('click', () => skChange((S) => Object.assign(S, skDefaults(), { rar: S.rar })));
+  $('sMore').addEventListener('click', () => { SKS.shown += PAGE; skRender(); });
+  $('sHead').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-sort]'); if (!b) return;
+    const k = b.dataset.sort, again = SKS.sort === k;
+    skChange((S) => { S.dir = again ? -S.dir : (k === 'dmg' ? -1 : 1); S.sort = k; });
+    const nb = $('sHead').querySelector('button[data-sort="' + k + '"]'); if (nb) nb.focus();
+  });
+
+  // Popup skill: dùng lại <dialog id="detail">.
+  function fillSkill(id) {
+    const sk = SK.skills.find((x) => x.id === id); if (!sk) return;
+    const c = clsMap.get(sk.c), row = (k, v) => '<dt>' + k + '</dt><dd>' + v + '</dd>';
+    $('detailTitle').textContent = skillName(sk);
+    const dmgTbl = sk.s.length
+      ? '<div class="tablewrap"><table class="dmgtbl"><thead><tr><th>Phẩm chất</th>' + sk.s.map((x) => '<th>' + esc(x[0]) + '</th>').join('') + '</tr></thead><tbody>' +
+        SK.rarities.map((r, i) => '<tr' + (i < sk.sr ? ' class="dim" title="Thấp hơn phẩm chất khởi đầu"' : '') + '><td>' + esc(r) + (i < sk.sr ? ' *' : '') + '</td>' +
+          sk.s.map((x) => '<td>' + esc(x[1][i]) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' +
+        '<p class="meta">Các bậc + trong cùng một phẩm chất (Rare +0..+1, Epic +0..+2, Legendary +0..+3, Mythic +0..+5, Divine +0..+7, Immortal +0..+10) có cùng giá trị.' +
+        (sk.sr ? ' Dòng * = thấp hơn phẩm chất khởi đầu (' + esc(SK.rarities[sk.sr]) + '), chưa xác minh trong game.' : '') + '</p>'
+      : '<p class="meta">Nguồn không có số theo bậc cho skill này; hiệu ứng nằm trong mô tả.</p>';
+    $('detailBody').innerHTML = '<dl>' + row('Tên VN', sk.vi ? esc(sk.vi) : '— (chưa có bản dịch)') + row('Tên EN', esc(sk.en)) +
+      row('Class', esc(cFull(c))) + row('Loại', KIND_L[sk.k] + ' (' + KIND_EN[sk.k] + ')') +
+      row('Nguyên tố', sk.e.length ? esc(sk.e.map((e) => elMap.get(e).vi).join(', ')) : '—') +
+      row('Hồi chiêu (CD)', sk.cd == null ? '—' : esc(sk.cd)) + row('Mục tiêu', esc(TARGET_L[sk.tg] || '—')) +
+      row('Phẩm chất khởi đầu', esc(SK.rarities[sk.sr])) + row('Độ tin cậy', conf(sk.cf)) + '</dl>' +
+      (sk.t.length ? '<h3>Hiệu ứng</h3><ul>' + sk.t.map((t) => { const m = tagMap.get(t);
+        return '<li><b>' + esc(m.vi) + '</b>' + (m.auto ? ' <i>(tự gán)</i>' : '') + ' — ' + esc(m.def) + '</li>'; }).join('') + '</ul>' : '') +
+      '<h3>Mô tả</h3><p>' + (sk.dv ? esc(sk.dv) : '<i>(chưa có bản VN)</i>') + '</p><p class="meta">' + esc(sk.de) + '</p>' +
+      '<h3>Sát thương / chỉ số theo phẩm chất</h3>' + dmgTbl +
+      '<div class="src">Nguồn: ' + srcLinks(SK.srcs.filter((_, i) => sk.u.includes(i))) + '</div>';
+    $('detailBody').scrollTop = 0;
+  }
+  $('sRows').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-id]'); if (!b) return;
+    openId = null; skOpenId = b.dataset.id; fillSkill(skOpenId); $('detail').showModal();
+  });
+  $('detail').addEventListener('close', () => {
+    const id = skOpenId; skOpenId = null; if (!id) return;
+    const b = [...$('sRows').querySelectorAll('button[data-id]')].find((x) => x.dataset.id === id);
+    (b || $('sq')).focus();
+  });
+
   renderStatic();
   renderAll();
+  // Tab ban đầu: #skills thắng, rồi tới tab đã nhớ.
+  { const t = location.hash === '#skills' ? 'skills' : store.get('tab'); if (t === 'skills') setTab('skills'); }
 }
