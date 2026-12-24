@@ -103,8 +103,8 @@ ol.checks li label::before { content: counter(n) ". "; font-weight: 700; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
 footer { color: var(--muted); font-size: .85rem; padding-top: 24px; padding-bottom: 32px; }
 [hidden] { display: none !important; }
-.tabs { max-width: 960px; margin: 0 auto; padding: 12px 16px 0; display: flex; gap: 6px; }
-.tabs button { border-radius: 8px 8px 0 0; font-weight: 600; }
+.tabs { width: max-content; max-width: 100%; margin: 0 0 0 max(0px, calc((100% - 960px) / 2)); padding: 12px 16px 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.tabs button { border-radius: 8px 8px 0 0; font-weight: 600; text-align: center; white-space: nowrap; }
 .tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 :root[data-theme="dark"] .tabs button[aria-selected="true"] { color: #15171b; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tabs button[aria-selected="true"] { color: #15171b; } }
@@ -112,6 +112,8 @@ footer { color: var(--muted); font-size: .85rem; padding-top: 24px; padding-bott
 .skf label { display: block; font-weight: 600; font-size: .85rem; margin-bottom: 3px; }
 .skf input[type="search"], .skf select { width: 100%; min-width: 0; padding: 7px; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
 .skf .row select { flex: 1; }
+.skf-grid .sksort { grid-column: 1 / -1; }
+.skf .sksort #sDir { flex: none; white-space: nowrap; }
 .skset { border: 1px solid var(--line); border-radius: 8px; margin: 10px 0 0; padding: 4px 10px 8px; min-width: 0; }
 .skset summary { font-weight: 600; font-size: .85rem; cursor: pointer; padding: 4px; }
 .skset summary:focus-visible, #sMoreBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -255,7 +257,7 @@ footer { color: var(--muted); font-size: .85rem; padding-top: 24px; padding-bott
       <div><label for="sClass">Class cụ thể</label><select id="sClass"></select></div>
       <div><label for="sKind">Loại</label><select id="sKind"></select></div>
       <div><label for="sRar">Phẩm chất (cột sát thương)</label><select id="sRar"></select></div>
-      <div><label for="sSort">Sắp xếp</label><div class="row"><select id="sSort"></select><button type="button" id="sDir" aria-label="Đổi chiều sắp xếp"></button></div></div>
+      <div class="sksort"><label for="sSort">Sắp xếp</label><div class="row"><select id="sSort"></select><button type="button" id="sDir" aria-label="Đổi chiều sắp xếp"></button></div></div>
     </div></div>
     <details class="skset"><summary>Nguyên tố (chọn nhiều = hoặc)</summary><div id="sEl" class="toolbar"></div></details>
     <details class="skset"><summary>Hiệu ứng (chọn nhiều = phải có tất cả)</summary><div id="sTags" class="toolbar"></div>
