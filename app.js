@@ -220,8 +220,87 @@ function sortSkills(skills, key, dir, ctx) {
   return skills.map((sk, i) => [sk, i]).sort((a, b) => f(a[0], b[0]) * d || a[1] - b[1]).map((x) => x[0]);
 }
 
+// Bảng phạm vi/vùng đánh (SVG). Port logic "range and area boards" của purrwikimania (facing/turn/lay): xoay vùng theo hướng nhắm,
+// hướng nhắm mặc định = sang phải xa nhất. `sk.ar` = {r: shape nhắm được, h: [[shape, from(0 ô nhắm/1 người dùng/2 ô đáp), unit?]], m: di chuyển, p: [[pool, fromCaster, cells]]}.
+// Chưa vẽ: `chain` (trang gốc cũng không vẽ), nhắm tương tác. Trả '' nếu không có dữ liệu hoặc dữ liệu hỏng (thiếu shape).
+// Class ô: bd-caster, bd-aim (nhắm được), bd-hit hoặc bd-ally khi `ally` (+bd-unit), bd-rand, bd-move (ô đáp của lao/nhảy). Chỉ số, không chuỗi người dùng.
+function boardLayout(ar, shapes) {
+  if (!ar || typeof ar !== 'object' || !Array.isArray(shapes)) return null;
+  const cellsOf = (i) => {
+    const f = shapes[i];
+    if (!Number.isInteger(i) || !Array.isArray(f) || f.length % 2 || !f.every(Number.isFinite)) throw new Error('shape');
+    const out = []; for (let k = 0; k < f.length; k += 2) out.push([f[k], f[k + 1]]); return out;
+  };
+  const facing = (x, y) => (!x && !y) ? 'U' : x > 0 ? (y > x ? 'U' : y < -x ? 'D' : 'R') : (y > -x ? 'U' : y < x ? 'D' : 'L');
+  const turn = (c, dir, flip) => { const x = flip ? -c[0] : c[0], y = c[1]; return dir === 'U' ? [x, y] : dir === 'D' ? [-x, -y] : dir === 'L' ? [-y, x] : [y, -x]; };
+  const VEC = { U: [0, 1], D: [0, -1], L: [-1, 0], R: [1, 0] }, BACK = { U: 'D', D: 'U', L: 'R', R: 'L' };
+  try {
+    let range = cellsOf(ar.r); if (!range.length) range = [[0, 0]];
+    const hits = (ar.h || []).map((h) => ({ cells: cellsOf(h[0]), from: h[1], unit: !!h[2] }));
+    const pools = (ar.p || []).map((p) => ({ pool: cellsOf(p[0]), fromCaster: !!p[1], cells: cellsOf(p[2]) }));
+    const m = Array.isArray(ar.m) && ar.m.length >= 3 && ar.m.every(Number.isFinite) ? ar.m : null;
+    const aimable = range.length > 1;
+    const lay = (r) => {
+      const dir = facing(r[0], r[1]), flip = r[0] < 0; let land = null;
+      if (m) {
+        const o = turn([m[0], m[1]], dir, flip), ax = r[0] + o[0], ay = r[1] + o[1];
+        if (m[2] < 0) land = [ax, ay];
+        else if (m[2] > 0 && !(m.length > 4 && Math.abs(r[0]) + Math.abs(r[1]) > m[4])) {
+          const f = facing(ax, ay), v = VEC[m[3] ? f : BACK[f]]; let x = 0, y = 0;
+          for (let k = 0; k < m[2]; k++) { if (m[3] && x + v[0] === ax && y + v[1] === ay) break; x += v[0]; y += v[1]; }
+          land = [x, y];
+        }
+      }
+      const at = land || [0, 0], area = new Set(), unit = new Set(), rand = new Set();
+      for (const h of hits) {
+        const from = h.from === 0 ? r : h.from === 2 ? at : [0, 0];
+        for (const c of h.cells) { const w = turn(c, dir, flip); (h.unit ? unit : area).add((from[0] + w[0]) + ',' + (from[1] + w[1])); }
+      }
+      for (const p of pools) {
+        const from = p.fromCaster ? [0, 0] : r;
+        for (const c of p.pool) { const w = turn(c, dir, flip); for (const s of p.cells) { const t = turn(s, dir, flip); rand.add((from[0] + w[0] + t[0]) + ',' + (from[1] + w[1] + t[1])); } }
+      }
+      return { area, unit, rand, land: land && (land[0] || land[1]) ? land : null };
+    };
+    let aim = range[0], best = -1;
+    for (const r of range) { const sc = (r[1] === 0 && r[0] > 0) ? 100 + r[0] : r[0] > 0 ? r[0] - Math.abs(r[1]) / 10 : -1; if (sc > best) { best = sc; aim = r; } }
+    const L = lay(aim);
+    let half = 2; const grow = (x, y) => { half = Math.max(half, Math.abs(x), Math.abs(y)); };
+    for (const r of range) {
+      const l = lay(r); grow(r[0], r[1]);
+      for (const s of [l.area, l.unit, l.rand]) for (const k of s) grow(...k.split(',').map(Number));
+      if (l.land) grow(l.land[0], l.land[1]);
+    }
+    return { range, aimable, L, half };
+  } catch (e) { return null; }
+}
+
+function skillBoardSvg(sk, shapes) {
+  const B = boardLayout(sk && sk.ar, shapes); if (!B) return '';
+  const { range, aimable, L, half } = B, size = 2 * half + 1, C = 18, g = C - 2;
+  const rect = (cls, x, y) => '<rect class="' + cls + '" x="' + ((x + half) * C + 1) + '" y="' + ((half - y) * C + 1) + '" width="' + g + '" height="' + g + '" rx="3"/>';
+  const key = (k) => k.split(',').map(Number);
+  let out = '';
+  for (let y = half; y >= -half; y--) for (let x = -half; x <= half; x++) out += rect('bd-c', x, y);
+  if (aimable) for (const r of range) out += rect('bd-aim', r[0], r[1]);
+  for (const k of L.rand) out += rect('bd-rand', ...key(k));
+  const hc = sk.ar.ally ? 'bd-ally' : 'bd-hit';
+  for (const k of L.area) out += rect(hc, ...key(k));
+  for (const k of L.unit) out += rect(hc + ' bd-unit', ...key(k));
+  if (L.land) out += rect('bd-move', L.land[0], L.land[1]);
+  out += rect('bd-caster', 0, 0);
+  const hit = new Set([...L.area, ...L.unit]).size;
+  const label = 'Phạm vi: ' + (aimable ? 'nhắm trong ' + range.length + ' ô' : 'không cần nhắm') + (sk.ar.ally ? ', đồng minh được tác động ' : ', trúng ') + hit + ' ô' +
+    (L.rand.size ? ', ngẫu nhiên ' + L.rand.size + ' ô' : '') + (L.land ? ', di chuyển tới ô đáp' : '');
+  const px = size * C, legend = [['bd-caster', 'Người dùng', 1], ['bd-aim', 'Có thể nhắm', aimable], [sk.ar.ally ? 'bd-ally' : 'bd-hit', sk.ar.ally ? 'Đồng minh được tác động' : 'Trúng đòn', hit], ['bd-rand', 'Ngẫu nhiên', L.rand.size], ['bd-move', 'Di chuyển', L.land]]
+    .filter((x) => x[2]).map((x) => x[0] + '|' + x[1]);
+  return '<svg class="bd" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + px + ' ' + px + '" width="' + px + '" height="' + px + '" role="img" aria-label="' +
+    label.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) + '">' + out + '</svg><div class="bdleg">' +
+    legend.map((l) => { const [c, t] = l.split('|'); return '<span><i class="' + c + '"></i>' + t + '</span>'; }).join('') + '</div>';
+}
+
 if (typeof module !== 'undefined') {
-  module.exports = { skillAllEls, skillElText, skillIcon, normalizeSearch, parseDmg, skillDmg, skillDmgNum, skillStatsText, filterSkills, sortSkills, dungeonCond, vnDateKey, isPastDay, groupMilestones, dayStart, serverDayAt, seasonOfDay, anchorMs, expandMilestones, buildTimeline, parseVN, toVNInput, fmtVN, countdown, anchorText, toSeasonText, parseUserDate, isoToUser, msToUser };
+  module.exports = { skillBoardSvg, skillAllEls, skillElText, skillIcon, normalizeSearch, parseDmg, skillDmg, skillDmgNum, skillStatsText, filterSkills, sortSkills, dungeonCond, vnDateKey, isPastDay, groupMilestones, dayStart, serverDayAt, seasonOfDay, anchorMs, expandMilestones, buildTimeline, parseVN, toVNInput, fmtVN, countdown, anchorText, toSeasonText, parseUserDate, isoToUser, msToUser };
 }
 
 // ---------------- UI ----------------
@@ -570,6 +649,7 @@ if (typeof document !== 'undefined') {
       row('Nguyên tố', esc(skillElText(sk, elMap))) + (!sk.e.length && sk.eb ? row('Cơ sở nguyên tố', esc(sk.eb)) : '') +
       row('Hồi chiêu (CD)', sk.cd == null ? '—' : esc(sk.cd)) + row('Mục tiêu', esc(TARGET_L[sk.tg] || '—')) +
       row('Phẩm chất khởi đầu', esc(SK.rarities[sk.sr])) + row('Độ tin cậy', conf(sk.cf)) + '</dl>' +
+      '<h3>Phạm vi</h3>' + (skillBoardSvg(sk, SK.shapes) || '<p class="meta">Không có dữ liệu phạm vi</p>') +
       (sk.t.length ? '<h3>Hiệu ứng</h3><ul>' + sk.t.map((t) => { const m = tagMap.get(t);
         return '<li><b>' + esc(m.vi) + '</b>' + (m.auto ? ' <i>(tự gán)</i>' : '') + ' — ' + esc(m.def) + '</li>'; }).join('') + '</ul>' : '') +
       '<h3>Mô tả</h3><p>' + (sk.dv ? esc(sk.dv) : '<i>(chưa có bản VN)</i>') + '</p><p class="meta">' + esc(sk.de) + '</p>' +
