@@ -164,6 +164,11 @@ function skillStatsText(sk, r) {
   return sk.s && sk.s.length ? sk.s.map((x) => x[0] + ' ' + x[1][r]).join(' | ') : null;
 }
 const skillName = (sk) => sk.vi || sk.en;
+// Nguyên tố liên quan (ea, suy từ từ khóa game như Burn=Lửa) chỉ tính khi skill không có nguyên tố ST rõ ràng (e).
+const skillAssoc = (sk) => (sk.e.length ? [] : sk.ea || []);
+const skillAllEls = (sk) => sk.e.concat(skillAssoc(sk));
+// 'Lửa' hoặc 'Lửa (liên quan)'; '—' khi không có.
+const skillElText = (sk, elMap) => sk.e.length ? sk.e.map((e) => elMap.get(e).vi).join(', ') : skillAssoc(sk).length ? skillAssoc(sk).map((e) => elMap.get(e).vi).join(', ') + ' (liên quan)' : '—';
 // Đường dẫn icon (tương đối site/) hoặc null khi skill không có file icon.
 const skillIcon = (sk) => (sk && typeof sk.i === 'string' && /^[\w.-]+$/.test(sk.i) ? 'img/skills/' + sk.i : null);
 // opts: { line, branch, tierMin, tierMax, classId, kind (0|1|undefined), elements:[id|'none'] (OR), tags:[id] (AND), q, tagsMeta }
@@ -179,7 +184,7 @@ function filterSkills(skills, classes, opts, tagsMeta) {
     if (c.tier < lo || c.tier > hi) return false;
     if (o.classId && sk.c !== o.classId) return false;
     if (o.kind === 0 || o.kind === 1) { if (sk.k !== o.kind) return false; }
-    if (els.length && !els.some((e) => (e === 'none' ? !sk.e.length : sk.e.includes(e)))) return false;
+    if (els.length && !els.some((e) => (e === 'none' ? !skillAllEls(sk).length : skillAllEls(sk).includes(e)))) return false;
     if (tg.length && !tg.every((t) => sk.t.includes(t))) return false;
     if (q) {
       const hay = normalizeSearch(sk.vi) + ' ' + normalizeSearch(sk.en) + ' ' + sk.t.map((t) => meta.get(t) || '').join(' ');
@@ -202,7 +207,7 @@ function sortSkills(skills, key, dir, ctx) {
   if (key === 'element') {
     // Theo tên VN hiển thị của nguyên tố đầu tiên (ctx.elements); skill không nguyên tố luôn cuối, cả 2 chiều.
     const en = new Map(((ctx && ctx.elements) || []).map((e) => [e.id, e.vi || e.id]));
-    const v = skills.map((sk, i) => ({ sk, i, n: sk.e.length ? en.get(sk.e[0]) || sk.e[0] : null }));
+    const v = skills.map((sk, i) => ({ sk, i, n: skillAllEls(sk).length ? en.get(skillAllEls(sk)[0]) || skillAllEls(sk)[0] : null }));
     v.sort((a, b) => (a.n == null) - (b.n == null) || (a.n == null ? 0 : cmpS(a.n, b.n) * d) || cmpS(skillName(a.sk), skillName(b.sk)) || a.i - b.i);
     return v.map((x) => x.sk);
   }
@@ -216,7 +221,7 @@ function sortSkills(skills, key, dir, ctx) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { skillIcon, normalizeSearch, parseDmg, skillDmg, skillDmgNum, skillStatsText, filterSkills, sortSkills, dungeonCond, vnDateKey, isPastDay, groupMilestones, dayStart, serverDayAt, seasonOfDay, anchorMs, expandMilestones, buildTimeline, parseVN, toVNInput, fmtVN, countdown, anchorText, toSeasonText, parseUserDate, isoToUser, msToUser };
+  module.exports = { skillAllEls, skillElText, skillIcon, normalizeSearch, parseDmg, skillDmg, skillDmgNum, skillStatsText, filterSkills, sortSkills, dungeonCond, vnDateKey, isPastDay, groupMilestones, dayStart, serverDayAt, seasonOfDay, anchorMs, expandMilestones, buildTimeline, parseVN, toVNInput, fmtVN, countdown, anchorText, toSeasonText, parseUserDate, isoToUser, msToUser };
 }
 
 // ---------------- UI ----------------
@@ -320,7 +325,7 @@ if (typeof document !== 'undefined') {
     const body = $('detailBody'), top = body.scrollTop; // giữ vị trí cuộn khi vẽ lại lúc dialog đang mở
     $('detailTitle').textContent = m.title;
     body.innerHTML = '<dl>' + row('Thời điểm', esc(F(m.ms))) + row('Ngày server', serverDayAt(state.open, m.ms)) +
-      row('Mốc', esc(anchorText(m, state.fmt))) + (ts ? row('Đến khi đổi mùa', esc(ts)) : '') +
+      (ts ? row('Đến khi đổi mùa', esc(ts)) : '') +
       (m.dungeon ? row('Điều kiện vào', dungeonCond(m.dungeon).map(esc).join('<br>')) : '') +
       row('Loại', esc(c.label)) + row('Độ tin cậy', conf(m.confidence)) + row('Ước tính', m.est ? 'Có' : 'Không') + '</dl>' +
       (m.note ? '<p>' + esc(m.note) + '</p>' : '') +
@@ -493,7 +498,7 @@ if (typeof document !== 'undefined') {
   const skStats = (sk) => skillStatsText(sk, SKS.rar);
   // Icon skill: <img> lazy có width/height cố định; không có file / lỗi tải -> ô chữ cái tô màu nguyên tố (xem listener 'error').
   function skIconHtml(sk, px) {
-    const src = skillIcon(sk), el = esc(sk.e[0] || 'none');
+    const src = skillIcon(sk), el = esc(skillAllEls(sk)[0] || 'none');
     const ph = '<span class="ski ph el-' + el + '" style="width:' + px + 'px;height:' + px + 'px" aria-hidden="true">' + esc(Array.from(skillName(sk))[0] || '?').toUpperCase() + '</span>';
     return src ? '<img class="ski el-' + el + '" src="' + esc(src) + '" width="' + px + '" height="' + px + '" loading="lazy" decoding="async" alt="' + esc(skillName(sk)) + '" data-px="' + px + '" data-ph="' + esc(ph) + '">' : ph;
   }
@@ -515,7 +520,7 @@ if (typeof document !== 'undefined') {
       return '<tr><td><div class="skc">' + skIconHtml(sk, 32) + '<span class="skn"><button type="button" class="sn" data-id="' + esc(sk.id) + '">' + esc(skillName(sk)) + '</button>' +
         (sk.vi ? '<span class="en">' + esc(sk.en) + '</span>' : '') + '</span></div></td>' +
         td('Class', esc(cName(c)) + ' · T' + c.tier) + td('Loại', KIND_L[sk.k]) +
-        td('Nguyên tố', sk.e.length ? esc(sk.e.map((e) => elMap.get(e).vi).join(', ')) : '—') +
+        td('Nguyên tố', esc(skillElText(sk, elMap))) +
         td('Hiệu ứng', sk.t.map((t) => { const m = tagMap.get(t); return '<span class="tg' + (m.auto ? ' auto' : '') + '" title="' + esc(m.def) + '">' + esc(m.vi) + '</span>'; }).join('') || '—') +
         td('Sát thương', txt ? '<span' + (dim ? ' class="dim" title="Thấp hơn phẩm chất khởi đầu (' + esc(SK.rarities[sk.sr]) + ')"' : '') + '>' + esc(txt) + '</span>'
           : '<span class="meta" title="Nguồn không có số theo bậc, xem mô tả">—</span>') + '</tr>';
@@ -561,7 +566,7 @@ if (typeof document !== 'undefined') {
       : '<p class="meta">Nguồn không có số theo bậc cho skill này; hiệu ứng nằm trong mô tả.</p>';
     $('detailBody').innerHTML = '<div class="skbig">' + skIconHtml(sk, 64) + '</div><dl>' + row('Tên VN', sk.vi ? esc(sk.vi) : '— (chưa có bản dịch)') + row('Tên EN', esc(sk.en)) +
       row('Class', esc(cFull(c))) + row('Loại', KIND_L[sk.k] + ' (' + KIND_EN[sk.k] + ')') +
-      row('Nguyên tố', sk.e.length ? esc(sk.e.map((e) => elMap.get(e).vi).join(', ')) : '—') +
+      row('Nguyên tố', esc(skillElText(sk, elMap))) + (!sk.e.length && sk.eb ? row('Cơ sở nguyên tố', esc(sk.eb)) : '') +
       row('Hồi chiêu (CD)', sk.cd == null ? '—' : esc(sk.cd)) + row('Mục tiêu', esc(TARGET_L[sk.tg] || '—')) +
       row('Phẩm chất khởi đầu', esc(SK.rarities[sk.sr])) + row('Độ tin cậy', conf(sk.cf)) + '</dl>' +
       (sk.t.length ? '<h3>Hiệu ứng</h3><ul>' + sk.t.map((t) => { const m = tagMap.get(t);
