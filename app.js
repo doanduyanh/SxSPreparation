@@ -544,6 +544,7 @@ if (typeof document !== 'undefined') {
   const chipBind = (id, key) => $(id).addEventListener('change', () => skChange((S) => { S[key] = [...$(id).querySelectorAll('input:checked')].map((i) => i.value); }));
   chipBind('sEl', 'els'); chipBind('sTags', 'tags');
   $('sReset').addEventListener('click', () => skChange((S) => Object.assign(S, skDefaults(), { rar: S.rar })));
+  $('sMoreBtn').addEventListener('click', (e) => { const p = $('sPanel'); p.hidden = !p.hidden; e.currentTarget.setAttribute('aria-expanded', String(!p.hidden)); });
   $('sMore').addEventListener('click', () => { SKS.shown += PAGE; skRender(); });
   $('sHead').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-sort]'); if (!b) return;

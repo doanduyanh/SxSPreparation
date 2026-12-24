@@ -113,7 +113,13 @@ footer { color: var(--muted); font-size: .85rem; padding-top: 24px; padding-bott
 .skf input[type="search"], .skf select { width: 100%; min-width: 0; padding: 7px; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
 .skf .row select { flex: 1; }
 .skset { border: 1px solid var(--line); border-radius: 8px; margin: 10px 0 0; padding: 4px 10px 8px; min-width: 0; }
-.skset legend { font-weight: 600; font-size: .85rem; padding: 0 4px; }
+.skset summary { font-weight: 600; font-size: .85rem; cursor: pointer; padding: 4px; }
+.skset summary:focus-visible, #sMoreBtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.skq { flex-wrap: nowrap; }
+.skq input[type="search"] { flex: 1; }
+#sMoreBtn { min-width: 40px; min-height: 40px; font-size: 1.2rem; }
+#sMoreBtn[aria-expanded="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+#sPanel { margin-top: 10px; }
 .skset .toolbar { margin: 4px 0; }
 .skset .chip { font-size: .82rem; padding: 3px 8px; }
 .chip.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -239,8 +245,9 @@ footer { color: var(--muted); font-size: .85rem; padding-top: 24px; padding-bott
 </header>
 <main>
   <div class="card skf">
-    <div class="skf-grid">
-      <div><label for="sq">Tìm theo tên / hiệu ứng</label><input type="search" id="sq" autocomplete="off" placeholder="vd: huy diet, Water Shot"></div>
+    <label for="sq">Tìm theo tên / hiệu ứng</label>
+    <div class="row skq"><input type="search" id="sq" autocomplete="off" placeholder="vd: huy diet, Water Shot"><button type="button" id="sMoreBtn" aria-label="Sắp xếp &amp; lọc" title="Sắp xếp &amp; lọc" aria-expanded="false" aria-controls="sPanel">⇅</button></div>
+    <div id="sPanel" hidden><div class="skf-grid">
       <div><label for="sLine">Dây class</label><select id="sLine"></select></div>
       <div><label for="sBranch">Nhánh</label><select id="sBranch"></select></div>
       <div><label for="sTmin">Từ tier</label><select id="sTmin"></select></div>
@@ -249,10 +256,10 @@ footer { color: var(--muted); font-size: .85rem; padding-top: 24px; padding-bott
       <div><label for="sKind">Loại</label><select id="sKind"></select></div>
       <div><label for="sRar">Phẩm chất (cột sát thương)</label><select id="sRar"></select></div>
       <div><label for="sSort">Sắp xếp</label><div class="row"><select id="sSort"></select><button type="button" id="sDir" aria-label="Đổi chiều sắp xếp"></button></div></div>
-    </div>
-    <fieldset class="skset"><legend>Nguyên tố (chọn nhiều = hoặc)</legend><div id="sEl" class="toolbar"></div></fieldset>
-    <fieldset class="skset"><legend>Hiệu ứng (chọn nhiều = phải có tất cả)</legend><div id="sTags" class="toolbar"></div>
-      <p class="meta">Hiệu ứng ghi "(tự gán)" do tool gán bằng regex trên mô tả EN nên có thể chưa chính xác. Rê chuột / giữ vào chip để xem định nghĩa.</p></fieldset>
+    </div></div>
+    <details class="skset"><summary>Nguyên tố (chọn nhiều = hoặc)</summary><div id="sEl" class="toolbar"></div></details>
+    <details class="skset"><summary>Hiệu ứng (chọn nhiều = phải có tất cả)</summary><div id="sTags" class="toolbar"></div>
+      <p class="meta">Hiệu ứng ghi "(tự gán)" do tool gán bằng regex trên mô tả EN nên có thể chưa chính xác. Rê chuột / giữ vào chip để xem định nghĩa.</p></details>
     <div class="row"><button type="button" id="sReset">Đặt lại bộ lọc</button><span id="sCount" aria-live="polite"></span></div>
   </div>
   <div class="tablewrap" style="margin-top:12px">
