@@ -278,7 +278,7 @@ function boardLayout(ar, shapes) {
 function skillBoardSvg(sk, shapes) {
   const B = boardLayout(sk && sk.ar, shapes); if (!B) return '';
   const { range, aimable, L, half } = B, size = 2 * half + 1, C = 18, g = C - 2;
-  const rect = (cls, x, y) => '<rect class="' + cls + '" x="' + ((x + half) * C + 1) + '" y="' + ((half - y) * C + 1) + '" width="' + g + '" height="' + g + '" rx="3"/>';
+  const rect = (cls, x0, y0) => { const x = -y0, y = x0; return '<rect class="' + cls + '" x="' + ((x + half) * C + 1) + '" y="' + ((half - y) * C + 1) + '" width="' + g + '" height="' + g + '" rx="3"/>'; };
   const key = (k) => k.split(',').map(Number);
   let out = '';
   for (let y = half; y >= -half; y--) for (let x = -half; x <= half; x++) out += rect('bd-c', x, y);
