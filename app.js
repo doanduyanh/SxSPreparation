@@ -171,7 +171,7 @@ const skillAllEls = (sk) => sk.e.concat(skillAssoc(sk));
 const skillElText = (sk, elMap) => sk.e.length ? sk.e.map((e) => elMap.get(e).vi).join(', ') : skillAssoc(sk).length ? skillAssoc(sk).map((e) => elMap.get(e).vi).join(', ') + ' (liên quan)' : '—';
 // Đường dẫn icon (tương đối site/) hoặc null khi skill không có file icon.
 const skillIcon = (sk) => (sk && typeof sk.i === 'string' && /^[\w.-]+$/.test(sk.i) ? 'img/skills/' + sk.i : null);
-// opts: { line, branch, tierMin, tierMax, classId, kind (0|1|undefined), elements:[id|'none'] (OR), tags:[id] (AND), q, tagsMeta }
+// opts: { line, branch, tierMin, tierMax, classId, kind (0|1|undefined), elements:[id] (OR), tags:[id] (AND), q, tagsMeta }
 // branch kèm class T1 của dây (tổ tiên chung). Tìm chữ khớp tên VN/EN hoặc tên tag (VN/EN) của skill.
 function filterSkills(skills, classes, opts, tagsMeta) {
   const o = opts || {}, cls = new Map(classes.map((c) => [c.id, c]));
@@ -184,7 +184,7 @@ function filterSkills(skills, classes, opts, tagsMeta) {
     if (c.tier < lo || c.tier > hi) return false;
     if (o.classId && sk.c !== o.classId) return false;
     if (o.kind === 0 || o.kind === 1) { if (sk.k !== o.kind) return false; }
-    if (els.length && !els.some((e) => (e === 'none' ? !skillAllEls(sk).length : skillAllEls(sk).includes(e)))) return false;
+    if (els.length && !els.some((e) => skillAllEls(sk).includes(e))) return false;
     if (tg.length && !tg.every((t) => sk.t.includes(t))) return false;
     if (q) {
       const hay = normalizeSearch(sk.vi) + ' ' + normalizeSearch(sk.en) + ' ' + sk.t.map((t) => meta.get(t) || '').join(' ');
@@ -449,7 +449,7 @@ if (typeof document !== 'undefined') {
     pick('rar', SK.rarities.map((_, i) => i)); pick('dir', [1, -1]);
     pick('tmin', [1, 2, 3, 4, 5, 6, 7, 8]); pick('tmax', [1, 2, 3, 4, 5, 6, 7, 8]);
     if (typeof ok.q === 'string') d.q = ok.q.slice(0, 80);
-    if (Array.isArray(ok.els)) d.els = ok.els.filter((e) => e === 'none' || elMap.has(e));
+    if (Array.isArray(ok.els)) d.els = ok.els.filter((e) => elMap.has(e));
     if (Array.isArray(ok.tags)) d.tags = ok.tags.filter((t) => tagMap.has(t));
     if (d.tmin > d.tmax) { d.tmin = 1; d.tmax = 8; }
     return d;
@@ -468,7 +468,7 @@ if (typeof document !== 'undefined') {
     $('sRar').innerHTML = SK.rarities.map((r, i) => opt(i, r)).join('');
     $('sSort').innerHTML = SORTS.map((s) => opt(s[0], s[1])).join('');
     $('sLine').innerHTML = opt('', 'Tất cả') + LINES.map((l) => opt(l[0], l[1])).join('');
-    $('sEl').innerHTML = SK.elements.concat([{ id: 'none', vi: 'Không nguyên tố' }]).map((e) =>
+    $('sEl').innerHTML = SK.elements.map((e) =>
       '<label class="chip"><input type="checkbox" value="' + esc(e.id) + '"> ' + esc(e.vi) + '</label>').join('');
     const tg = SK.tags.filter((t) => !t.auto).concat(SK.tags.filter((t) => t.auto));
     $('sTags').innerHTML = tg.map((t) => '<label class="chip" title="' + esc(t.def) + '"><input type="checkbox" value="' + esc(t.id) + '"> ' +
