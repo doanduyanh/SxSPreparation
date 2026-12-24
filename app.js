@@ -164,6 +164,8 @@ function skillStatsText(sk, r) {
   return sk.s && sk.s.length ? sk.s.map((x) => x[0] + ' ' + x[1][r]).join(' | ') : null;
 }
 const skillName = (sk) => sk.vi || sk.en;
+// Đường dẫn icon (tương đối site/) hoặc null khi skill không có file icon.
+const skillIcon = (sk) => (sk && typeof sk.i === 'string' && /^[\w.-]+$/.test(sk.i) ? 'img/skills/' + sk.i : null);
 // opts: { line, branch, tierMin, tierMax, classId, kind (0|1|undefined), elements:[id|'none'] (OR), tags:[id] (AND), q, tagsMeta }
 // branch kèm class T1 của dây (tổ tiên chung). Tìm chữ khớp tên VN/EN hoặc tên tag (VN/EN) của skill.
 function filterSkills(skills, classes, opts, tagsMeta) {
@@ -214,7 +216,7 @@ function sortSkills(skills, key, dir, ctx) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { normalizeSearch, parseDmg, skillDmg, skillDmgNum, skillStatsText, filterSkills, sortSkills, dungeonCond, vnDateKey, isPastDay, groupMilestones, dayStart, serverDayAt, seasonOfDay, anchorMs, expandMilestones, buildTimeline, parseVN, toVNInput, fmtVN, countdown, anchorText, toSeasonText, parseUserDate, isoToUser, msToUser };
+  module.exports = { skillIcon, normalizeSearch, parseDmg, skillDmg, skillDmgNum, skillStatsText, filterSkills, sortSkills, dungeonCond, vnDateKey, isPastDay, groupMilestones, dayStart, serverDayAt, seasonOfDay, anchorMs, expandMilestones, buildTimeline, parseVN, toVNInput, fmtVN, countdown, anchorText, toSeasonText, parseUserDate, isoToUser, msToUser };
 }
 
 // ---------------- UI ----------------
@@ -489,6 +491,16 @@ if (typeof document !== 'undefined') {
     return SK.classes.filter((c) => c.tier >= S.tmin && c.tier <= S.tmax && (!S.line || c.line === S.line) && (!S.branch || c.branch === S.branch || c.tier === 1));
   }
   const skStats = (sk) => skillStatsText(sk, SKS.rar);
+  // Icon skill: <img> lazy có width/height cố định; không có file / lỗi tải -> ô chữ cái tô màu nguyên tố (xem listener 'error').
+  function skIconHtml(sk, px) {
+    const src = skillIcon(sk), el = esc(sk.e[0] || 'none');
+    const ph = '<span class="ski ph el-' + el + '" style="width:' + px + 'px;height:' + px + 'px" aria-hidden="true">' + esc(Array.from(skillName(sk))[0] || '?').toUpperCase() + '</span>';
+    return src ? '<img class="ski el-' + el + '" src="' + esc(src) + '" width="' + px + '" height="' + px + '" loading="lazy" decoding="async" alt="' + esc(skillName(sk)) + '" data-px="' + px + '" data-ph="' + esc(ph) + '">' : ph;
+  }
+  document.addEventListener('error', (e) => {
+    const t = e.target; if (!t || t.tagName !== 'IMG' || !t.classList.contains('ski')) return;
+    const w = document.createElement('div'); w.innerHTML = t.dataset.ph || ''; if (w.firstChild) t.replaceWith(w.firstChild);
+  }, true);
   function skRender() {
     const S = SKS;
     const list = sortSkills(filterSkills(SK.skills, SK.classes, skOpts(), SK.tags), S.sort, S.dir, { classes: SK.classes, rarity: S.rar, elements: SK.elements });
@@ -500,8 +512,8 @@ if (typeof document !== 'undefined') {
     const rows = list.slice(0, S.shown);
     $('sRows').innerHTML = rows.map((sk) => {
       const c = clsMap.get(sk.c), txt = skStats(sk), dim = sk.sr > S.rar;
-      return '<tr><td><button type="button" class="sn" data-id="' + esc(sk.id) + '">' + esc(skillName(sk)) + '</button>' +
-        (sk.vi ? '<span class="en">' + esc(sk.en) + '</span>' : '') + '</td>' +
+      return '<tr><td><div class="skc">' + skIconHtml(sk, 32) + '<span class="skn"><button type="button" class="sn" data-id="' + esc(sk.id) + '">' + esc(skillName(sk)) + '</button>' +
+        (sk.vi ? '<span class="en">' + esc(sk.en) + '</span>' : '') + '</span></div></td>' +
         td('Class', esc(cName(c)) + ' · T' + c.tier) + td('Loại', KIND_L[sk.k]) +
         td('Nguyên tố', sk.e.length ? esc(sk.e.map((e) => elMap.get(e).vi).join(', ')) : '—') +
         td('Hiệu ứng', sk.t.map((t) => { const m = tagMap.get(t); return '<span class="tg' + (m.auto ? ' auto' : '') + '" title="' + esc(m.def) + '">' + esc(m.vi) + '</span>'; }).join('') || '—') +
@@ -547,7 +559,7 @@ if (typeof document !== 'undefined') {
         '<p class="meta">Các bậc + trong cùng một phẩm chất (Rare +0..+1, Epic +0..+2, Legendary +0..+3, Mythic +0..+5, Divine +0..+7, Immortal +0..+10) có cùng giá trị.' +
         (sk.sr ? ' Dòng * = thấp hơn phẩm chất khởi đầu (' + esc(SK.rarities[sk.sr]) + '), chưa xác minh trong game.' : '') + '</p>'
       : '<p class="meta">Nguồn không có số theo bậc cho skill này; hiệu ứng nằm trong mô tả.</p>';
-    $('detailBody').innerHTML = '<dl>' + row('Tên VN', sk.vi ? esc(sk.vi) : '— (chưa có bản dịch)') + row('Tên EN', esc(sk.en)) +
+    $('detailBody').innerHTML = '<div class="skbig">' + skIconHtml(sk, 64) + '</div><dl>' + row('Tên VN', sk.vi ? esc(sk.vi) : '— (chưa có bản dịch)') + row('Tên EN', esc(sk.en)) +
       row('Class', esc(cFull(c))) + row('Loại', KIND_L[sk.k] + ' (' + KIND_EN[sk.k] + ')') +
       row('Nguyên tố', sk.e.length ? esc(sk.e.map((e) => elMap.get(e).vi).join(', ')) : '—') +
       row('Hồi chiêu (CD)', sk.cd == null ? '—' : esc(sk.cd)) + row('Mục tiêu', esc(TARGET_L[sk.tg] || '—')) +

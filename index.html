@@ -122,6 +122,14 @@ footer { color: var(--muted); font-size: .85rem; padding-top: 24px; padding-bott
 .sktable th button { all: unset; cursor: pointer; font-weight: 700; }
 .sktable th button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sktable .sn { text-align: left; width: 100%; padding: 2px 0; border: 0; background: none; color: var(--accent); font-weight: 700; }
+.skc { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.skn { min-width: 0; flex: 1; }
+.ski { flex: none; display: inline-block; border-radius: 6px; background: var(--line); object-fit: contain; }
+.ski.ph { display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; background: #6b7280; }
+.ski.ph.el-fire { background: #c0392b; } .ski.ph.el-water { background: #2f6fd0; } .ski.ph.el-wind { background: #1f8f6a; }
+.ski.ph.el-light { background: #a67c00; } .ski.ph.el-dark { background: #6a3fa0; }
+.skbig { text-align: center; margin-bottom: 8px; }
+.skbig .ski.ph { font-size: 1.6rem; }
 .sktable .en { font-size: .8rem; color: var(--muted); display: block; }
 .sktable .dim { color: var(--muted); font-style: italic; }
 .tg { display: inline-block; font-size: .75rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin: 1px 2px 1px 0; }
