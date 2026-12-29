@@ -2,6 +2,7 @@
 // Ngày server N bắt đầu lúc 06:00 VN của (ngày mở + N−1); ngày 1 = ngày mở.
 /* global SXS */
 const DATA = typeof SXS !== 'undefined' ? SXS : require('./data.js');
+DATA.seasonOffset = DATA.seasonOffset || 0; // lệch ngày cho Mùa 2 trở đi (theo nhóm gộp server)
 const HOUR = 36e5, DAY = 24 * HOUR, TZ = 7 * HOUR;
 
 // 'YYYY-MM-DD' -> ms của 00:00 UTC ngày đó (nhãn ngày, chưa đổi múi giờ)
@@ -24,17 +25,25 @@ function serverDayAt(openDate, t) {
   if (t < dateLabelMs(openDate) - TZ) return 0;
   return Math.max(1, Math.floor((t - dayStart(openDate, 1)) / DAY) + 1);
 }
+// Ngày server mùa s bắt đầu; offset áp cho Mùa 2 trở đi (cascade).
+const seasonStart = (s) => s.start + (s.n >= 2 ? (DATA.seasonOffset || 0) : 0);
+// Giá trị ô offset -> số nguyên trong [-30,30]; rỗng/không phải số nguyên giữ giá trị cũ.
+function parseOffset(v, prev) {
+  const t = String(v == null ? '' : v).trim();
+  if (!/^[+-]?\d+$/.test(t)) return prev;
+  return Math.max(-30, Math.min(30, parseInt(t, 10)));
+}
 function seasonOfDay(n) {
   let s = DATA.seasons[0];
-  for (const x of DATA.seasons) if (x.start <= n) s = x;
+  for (const x of DATA.seasons) if (seasonStart(x) <= n) s = x;
   return s;
 }
 const seasonByN = (n) => DATA.seasons.find((s) => s.n === n);
 
 function anchorMs(openDate, a) {
   if (a.serverDay != null) return dayStart(openDate, a.serverDay);
-  if (a.season != null) return dayStart(openDate, seasonByN(a.season).start + a.seasonDay - 1);
-  return dayStart(openDate, seasonByN(a.beforeSeason).start) - a.hoursBefore * HOUR;
+  if (a.season != null) return dayStart(openDate, seasonStart(seasonByN(a.season)) + a.seasonDay - 1);
+  return dayStart(openDate, seasonStart(seasonByN(a.beforeSeason))) - a.hoursBefore * HOUR;
 }
 function anchorSeason(a) {
   if (a.season != null) return a.season;
@@ -98,9 +107,9 @@ function countdown(ms, now) {
 }
 // Khoảng cách từ mốc đến lần chuyển season kế tiếp (tính cả đúng thời điểm chuyển).
 function toSeasonText(openDate, ms, fmt) {
-  const s = DATA.seasons.find((x) => x.n >= 2 && dayStart(openDate, x.start) >= ms);
+  const s = DATA.seasons.find((x) => x.n >= 2 && dayStart(openDate, seasonStart(x)) >= ms);
   if (!s) return '';
-  const sm = dayStart(openDate, s.start), diff = sm - ms;
+  const sm = dayStart(openDate, seasonStart(s)), diff = sm - ms;
   if (!diff) return 'Chuyển sang Mùa ' + s.n;
   const d = Math.floor(diff / DAY), h = Math.floor((diff % DAY) / HOUR);
   const dur = (d ? d + ' ngày' : '') + (h ? (d ? ' ' : '') + h + ' giờ' : '');
@@ -300,7 +309,7 @@ function skillBoardSvg(sk, shapes) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { skillBoardSvg, skillAllEls, skillElText, skillIcon, normalizeSearch, parseDmg, skillDmg, skillDmgNum, skillStatsText, filterSkills, sortSkills, dungeonCond, vnDateKey, isPastDay, groupMilestones, dayStart, serverDayAt, seasonOfDay, anchorMs, expandMilestones, buildTimeline, parseVN, toVNInput, fmtVN, countdown, anchorText, toSeasonText, parseUserDate, isoToUser, msToUser };
+  module.exports = { skillBoardSvg, skillAllEls, skillElText, skillIcon, normalizeSearch, parseDmg, skillDmg, skillDmgNum, skillStatsText, filterSkills, sortSkills, dungeonCond, vnDateKey, isPastDay, groupMilestones, dayStart, serverDayAt, seasonOfDay, seasonStart, parseOffset, anchorMs, expandMilestones, buildTimeline, parseVN, toVNInput, fmtVN, countdown, anchorText, toSeasonText, parseUserDate, isoToUser, msToUser };
 }
 
 // ---------------- UI ----------------
@@ -328,6 +337,7 @@ if (typeof document !== 'undefined') {
     hidePast: store.get('hidePast', false),
     checks: store.get('checks', {}),
     fmt: store.get('fmt') === 'mdy' ? 'mdy' : 'dmy',
+    soff: parseOffset(store.get('soff', 0), 0),
     now: Date.now(),
   };
   const F = (ms) => fmtVN(ms, state.fmt);
@@ -335,6 +345,7 @@ if (typeof document !== 'undefined') {
 
   function syncInputs() {
     $('fmt').value = state.fmt;
+    $('sOff').value = state.soff;
     $('open').placeholder = PH[state.fmt];
     $('now').placeholder = PH[state.fmt] + ' hh:mm';
     $('open').value = isoToUser(state.open, state.fmt);
@@ -356,11 +367,11 @@ if (typeof document !== 'undefined') {
   function renderStatus(now) {
     const n = serverDayAt(state.open, now);
     if (!n) { $('status').innerHTML = '<p>Server chưa mở.</p>'; return; }
-    const s = seasonOfDay(n), next = DATA.seasons.find((x) => x.start > n);
+    const s = seasonOfDay(n), next = DATA.seasons.find((x) => seasonStart(x) > n);
     let html = '<div><b>Ngày server ' + n + '</b></div><div>' + esc(s.name) + (s.en ? ' (' + esc(s.en) + ')' : '') +
-      (s.n ? ' — ngày ' + (n - s.start + 1) + ' của mùa' : '') + (s.est ? ' <span class="est">ước tính</span>' : '') + '</div>';
+      (s.n ? ' — ngày ' + (n - seasonStart(s) + 1) + ' của mùa' : '') + (s.est ? ' <span class="est">ước tính</span>' : '') + '</div>';
     if (next) {
-      const ms = dayStart(state.open, next.start);
+      const ms = dayStart(state.open, seasonStart(next));
       html += '<div>' + esc(next.name) + ': ' + F(ms) + ' — <b>' + countdown(ms, now) + '</b>' +
         (next.est ? ' <span class="est">ước tính</span>' : '') + '</div>';
     }
@@ -428,7 +439,7 @@ if (typeof document !== 'undefined') {
     const rows = buildTimeline(state.open).filter((m) => m.dungeon).map((m) => {
       const n = serverDayAt(state.open, m.ms), s = seasonOfDay(n);
       return '<tr class="' + (isPastDay(m.ms, now) ? 'past' : '') + '">' + td('Mùa', s.n ? 'Mùa ' + s.n : 'Tiền mùa') +
-        td('Phó bản', esc(m.title.replace(/^PB /, ''))) + td('Ngày server / mùa', n + (s.n ? ' / ' + (n - s.start + 1) : '')) +
+        td('Phó bản', esc(m.title.replace(/^PB /, ''))) + td('Ngày server / mùa', n + (s.n ? ' / ' + (n - seasonStart(s) + 1) : '')) +
         td('Mở lúc', F(m.ms).slice(0, 13) + (m.est ? ' <span class="est">ư.t.</span>' : '') + '<br><small>' + countdown(m.ms, now) + '</small>') +
         td('Điều kiện', dungeonCond(m.dungeon).map(esc).join('<br>')) + td('Tin cậy', conf(m.confidence)) + '</tr>';
     });
@@ -465,6 +476,14 @@ if (typeof document !== 'undefined') {
   setInterval(() => {
     if (liveNow && document.activeElement !== $('now')) { state.now = Date.now(); $('now').value = msToUser(state.now, state.fmt); renderAll(); }
   }, 60000);
+  DATA.seasonOffset = state.soff;
+  const applyOff = (e) => {
+    state.soff = parseOffset(e.target.value, state.soff); DATA.seasonOffset = state.soff; store.set('soff', state.soff);
+    if (e.type === 'change') $('sOff').value = state.soff; // chuẩn hoá ô khi rời ô; gõ dở không bị ghi đè
+    renderAll();
+  };
+  $('sOff').addEventListener('input', applyOff);
+  $('sOff').addEventListener('change', applyOff);
   $('fmt').addEventListener('change', (e) => { state.fmt = e.target.value === 'mdy' ? 'mdy' : 'dmy'; store.set('fmt', state.fmt); syncInputs(); renderAll(); });
   // Nút lịch: mở bộ chọn ngày gốc ẩn, kết quả đổ về ô text.
   $('openPick').addEventListener('click', () => { const p = $('openNative'); p.value = state.open; try { p.showPicker(); } catch (e) { p.click(); } });

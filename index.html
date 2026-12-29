@@ -186,6 +186,11 @@ footer { color: var(--muted); font-size: .85rem; padding-top: 24px; padding-bott
       <small id="openErr" class="err" aria-live="polite"></small>
     </div>
     <div>
+      <label for="sOff">Lệch ngày mùa (theo server)</label>
+      <input type="number" id="sOff" step="1" min="-30" max="30" value="0" aria-describedby="sOffHint">
+      <small id="sOffHint">Áp cho Mùa 2 trở đi. Vd server báo Mùa 2 mở sớm 2 ngày → -2.</small>
+    </div>
+    <div>
       <label for="now">Hôm nay (giờ VN)</label>
       <div class="row"><input type="text" id="now" inputmode="numeric" autocomplete="off" aria-describedby="nowErr"><button type="button" id="nowBtn">Bây giờ</button></div>
       <small id="nowErr" class="err" aria-live="polite"></small>
