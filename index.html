@@ -173,7 +173,7 @@ footer { color: var(--muted); font-size: .85rem; padding-top: 24px; padding-bott
 <div id="panel-timeline" role="tabpanel" aria-labelledby="tab-timeline">
 <header>
   <h1>Lịch mùa Sword x Staff (SEA/VN)</h1>
-  <p class="sub">Nhập ngày mở server để xem các mốc mùa giải, phó bản và thời điểm tích trữ tài nguyên. Giờ hiển thị là giờ Việt Nam (UTC+7); reset và đổi mùa lúc 06:00.</p>
+  <p class="sub">Nhập ngày mở server để xem các mốc mùa giải, phó bản và thời điểm tích trữ tài nguyên. Ngày tính theo giờ Việt Nam (UTC+7); ngày server và đổi mùa bắt đầu lúc 06:00 sáng.</p>
   <div class="card inputs">
     <div>
       <label for="fmt">Định dạng ngày</label>
@@ -191,8 +191,8 @@ footer { color: var(--muted); font-size: .85rem; padding-top: 24px; padding-bott
       <small id="sOffHint">Áp cho Mùa 2 trở đi. Vd server báo Mùa 2 mở sớm 2 ngày → -2.</small>
     </div>
     <div>
-      <label for="now">Hôm nay (giờ VN)</label>
-      <div class="row"><input type="text" id="now" inputmode="numeric" autocomplete="off" aria-describedby="nowErr"><button type="button" id="nowBtn">Bây giờ</button></div>
+      <label for="now">Hôm nay</label>
+      <div class="row"><input type="text" id="now" inputmode="numeric" autocomplete="off" aria-describedby="nowErr"><button type="button" id="nowBtn">Hôm nay</button></div>
       <small id="nowErr" class="err" aria-live="polite"></small>
     </div>
   </div>
@@ -205,7 +205,7 @@ footer { color: var(--muted); font-size: .85rem; padding-top: 24px; padding-bott
     <div class="toolbar">
       <div id="filters" class="toolbar" role="group" aria-label="Lọc theo loại mốc" style="margin:0"></div>
       <label class="chip"><input type="checkbox" id="hidePast"> Ẩn mốc đã qua</label>
-      <button type="button" id="jumpNow">Tới "Bây giờ"</button>
+      <button type="button" id="jumpNow">Tới "Hôm nay"</button>
     </div>
     <ol id="timeline" aria-label="Các mốc theo thời gian"></ol>
   </section>

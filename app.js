@@ -78,49 +78,54 @@ const p2 = (x) => String(x).padStart(2, '0');
 function fmtDate(y, m, d, fmt) { return (fmt === 'mdy' ? p2(m) + '/' + p2(d) : p2(d) + '/' + p2(m)) + '/' + y; }
 function fmtVN(ms, fmt) {
   const d = new Date(ms + TZ);
-  return WD[d.getUTCDay()] + ' ' + fmtDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), fmt) +
-    ' ' + p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes());
+  return WD[d.getUTCDay()] + ' ' + fmtDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), fmt);
 }
-// Text 'dd/mm/yyyy[ hh:mm]' (hoặc mm/dd) -> { iso: 'YYYY-MM-DD', ms: epoch theo giờ VN } | null
+// Chỉ dùng cho ghi chú ngoại lệ (mốc lệch giờ, vd 36 giờ): 'HH:MM ngày DD/MM/YYYY'
+function fmtVNTime(ms, fmt) {
+  const d = new Date(ms + TZ);
+  return p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()) + ' ngày ' + fmtDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), fmt);
+}
+// Mốc không tròn ngày (hoursBefore % 24 != 0) -> ghi chú giờ chính xác; còn lại ''.
+function hourNote(m, fmt) {
+  const h = m.anchor && m.anchor.hoursBefore;
+  if (typeof h !== 'number' || h % 24 === 0) return '';
+  return 'lúc ' + fmtVNTime(m.ms, fmt) + ' (' + h + ' giờ trước khi Mùa ' + m.anchor.beforeSeason + ' mở)';
+}
+// Các ghi chú giờ khác nhau (mỗi cái 1 lần) của 1 thẻ — thẻ gom nhiều mốc cùng 36 giờ chỉ ra 1 dòng.
+const groupHourNotes = (items, fmt) => [...new Set(items.map((m) => hourNote(m, fmt)).filter(Boolean))];
+const calDay = (ms) => Math.floor((ms + TZ) / DAY);
+// Text 'dd/mm/yyyy' (không giờ -> 12:00 VN, sau reset 06:00 nên ngày server = ngày lịch; hh:mm cuối vẫn nhận) (hoặc mm/dd) -> { iso: 'YYYY-MM-DD', ms: epoch theo giờ VN } | null
 function parseUserDate(s, fmt) {
   const m = /^\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?:\s+(\d{1,2}):(\d{2}))?\s*$/.exec(s || '');
   if (!m) return null;
   const [d, mo] = fmt === 'mdy' ? [+m[2], +m[1]] : [+m[1], +m[2]];
-  const y = +m[3], hh = m[4] == null ? 0 : +m[4], mi = m[5] == null ? 0 : +m[5];
+  const y = +m[3], hh = m[4] == null ? 12 : +m[4], mi = m[5] == null ? 0 : +m[5];
   const t = Date.UTC(y, mo - 1, d, hh, mi), c = new Date(t);
   if (y < 2000 || y > 2100 || hh > 23 || mi > 59 || c.getUTCMonth() !== mo - 1 || c.getUTCDate() !== d) return null;
   return { iso: y + '-' + p2(mo) + '-' + p2(d), ms: t - TZ };
 }
 function isoToUser(iso, fmt) { const [y, m, d] = iso.split('-'); return fmtDate(y, +m, +d, fmt); }
-function msToUser(ms, fmt) { const d = new Date(ms + TZ); return fmtDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), fmt) + ' ' + p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()); }
+function msToUser(ms, fmt) { const d = new Date(ms + TZ); return fmtDate(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), fmt); }
+// Số ngày theo lịch VN (30/12 − 23/12 = 7), không tính giờ.
 function countdown(ms, now) {
-  const diff = ms - now;
-  if (diff <= 0) return 'đã qua';
-  if (diff < 6e4) return 'còn < 1 phút';
-  const d = Math.floor(diff / DAY), h = Math.floor((diff % DAY) / HOUR), mi = Math.floor((diff % HOUR) / 6e4);
-  const exact = d ? d + ' ngày ' + h + ' giờ' : h + ' giờ ' + mi + ' phút';
-  // Số ngày theo lịch VN (30/12 − 23/12 = 7) — cách người dùng đếm; giờ chính xác để trong ngoặc.
-  const cal = Math.floor((ms + TZ) / DAY) - Math.floor((now + TZ) / DAY);
-  if (cal === 0) return 'hôm nay, còn ' + exact;
-  if (cal === d) return 'còn ' + exact;
-  return 'còn ' + cal + ' ngày (' + exact + ')';
+  const cal = calDay(ms) - calDay(now);
+  if (cal === 0) return 'hôm nay';
+  return cal > 0 ? 'còn ' + cal + ' ngày' : 'đã qua ' + -cal + ' ngày';
 }
-// Khoảng cách từ mốc đến lần chuyển season kế tiếp (tính cả đúng thời điểm chuyển).
+// Khoảng cách (ngày lịch VN) từ mốc đến lần chuyển season kế tiếp (tính cả đúng thời điểm chuyển).
 function toSeasonText(openDate, ms, fmt) {
   const s = DATA.seasons.find((x) => x.n >= 2 && dayStart(openDate, seasonStart(x)) >= ms);
   if (!s) return '';
-  const sm = dayStart(openDate, seasonStart(s)), diff = sm - ms;
-  if (!diff) return 'Chuyển sang Mùa ' + s.n;
-  const d = Math.floor(diff / DAY), h = Math.floor((diff % DAY) / HOUR);
-  const dur = (d ? d + ' ngày' : '') + (h ? (d ? ' ' : '') + h + ' giờ' : '');
-  return dur + ' trước khi chuyển Mùa ' + s.n + ' (' + fmtVN(sm, fmt) + ')';
+  const sm = dayStart(openDate, seasonStart(s)), d = calDay(sm) - calDay(ms);
+  if (!d) return 'Chuyển sang Mùa ' + s.n;
+  return d + ' ngày trước khi chuyển Mùa ' + s.n + ' (' + fmtVN(sm, fmt) + ')';
 }
 // Mốc này tính từ đâu: "7 ngày trước khi Mùa 2 mở" / "Ngày 13 của Mùa 1" / "Ngày server 4"
 function anchorText(m, fmt) {
   const a = m.anchor;
   if (a.serverDay != null) return 'Ngày server ' + a.serverDay;
   if (a.season != null) return 'Ngày ' + a.seasonDay + ' của Mùa ' + a.season;
-  const h = a.hoursBefore, start = fmtVN(m.ms + h * HOUR, fmt);
+  const h = a.hoursBefore, start = fmtVN(m.ms + h * HOUR, fmt);  // ngày mở mùa, không giờ
   if (!h) return 'Đúng lúc Mùa ' + a.beforeSeason + ' mở (' + start + ')';
   return (h % 24 ? h + ' giờ' : h / 24 + ' ngày') + ' trước khi Mùa ' + a.beforeSeason + ' mở (' + start + ')';
 }
@@ -309,7 +314,7 @@ function skillBoardSvg(sk, shapes) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { skillBoardSvg, skillAllEls, skillElText, skillIcon, normalizeSearch, parseDmg, skillDmg, skillDmgNum, skillStatsText, filterSkills, sortSkills, dungeonCond, vnDateKey, isPastDay, groupMilestones, dayStart, serverDayAt, seasonOfDay, seasonStart, parseOffset, anchorMs, expandMilestones, buildTimeline, parseVN, toVNInput, fmtVN, countdown, anchorText, toSeasonText, parseUserDate, isoToUser, msToUser };
+  module.exports = { skillBoardSvg, skillAllEls, skillElText, skillIcon, normalizeSearch, parseDmg, skillDmg, skillDmgNum, skillStatsText, filterSkills, sortSkills, dungeonCond, vnDateKey, isPastDay, groupMilestones, dayStart, serverDayAt, seasonOfDay, seasonStart, parseOffset, anchorMs, expandMilestones, buildTimeline, parseVN, toVNInput, fmtVN, fmtVNTime, hourNote, groupHourNotes, countdown, anchorText, toSeasonText, parseUserDate, isoToUser, msToUser };
 }
 
 // ---------------- UI ----------------
@@ -347,7 +352,7 @@ if (typeof document !== 'undefined') {
     $('fmt').value = state.fmt;
     $('sOff').value = state.soff;
     $('open').placeholder = PH[state.fmt];
-    $('now').placeholder = PH[state.fmt] + ' hh:mm';
+    $('now').placeholder = PH[state.fmt];
     $('open').value = isoToUser(state.open, state.fmt);
     $('now').value = msToUser(state.now, state.fmt);
     setErr('open', ''); setErr('now', '');
@@ -396,7 +401,9 @@ if (typeof document !== 'undefined') {
         '<div class="meta"><time datetime="' + g.dateKey + '">' + F(g.ms).slice(0, 13) + '</time> · ' + g.items.length + ' mốc' +
         (isNext ? ' <span class="nexttag">tiếp theo</span>' : '') + '</div>' +
         '<div class="tags"><span class="cat">' + c.label + '</span></div>' +
-        '<ul class="titles">' + g.items.map((m) => '<li><button type="button" class="tbtn" data-id="' + esc(m.id) + '">' + esc(m.title) + '</button></li>').join('') + '</ul>' +
+        '<ul class="titles">' + g.items.map((m) => '<li><button type="button" class="tbtn" data-id="' + esc(m.id) + '">' + esc(m.title) + '</button>' +
+'</li>').join('') + '</ul>' +
+        groupHourNotes(g.items, state.fmt).map((n) => '<div class="anchor"><small>' + esc(n) + '</small></div>').join('') +
         '</div></li>';
     }
     if (!nowPlaced) html += nowMarker(now);
@@ -404,7 +411,7 @@ if (typeof document !== 'undefined') {
     if ($('detail').open && openId) fillDetail(openId);
     if (focusId) { const b = btnById(focusId); if (b) b.focus(); }
   }
-  const nowMarker = (now) => '<li class="now" id="nowMarker"><span>Bây giờ — ' + F(now) + '</span></li>';
+  const nowMarker = (now) => '<li class="now" id="nowMarker"><span>Hôm nay — ' + F(now) + '</span></li>';
 
   // Popup chi tiết: 1 <dialog> dùng lại; điền theo id mốc.
   let byId = new Map(), openId = null;
@@ -414,7 +421,7 @@ if (typeof document !== 'undefined') {
     const row = (k, v) => '<dt>' + k + '</dt><dd>' + v + '</dd>';
     const body = $('detailBody'), top = body.scrollTop; // giữ vị trí cuộn khi vẽ lại lúc dialog đang mở
     $('detailTitle').textContent = m.title;
-    body.innerHTML = '<dl>' + row('Thời điểm', esc(F(m.ms))) + row('Ngày server', serverDayAt(state.open, m.ms)) +
+    body.innerHTML = '<dl>' + row('Thời điểm', esc(F(m.ms)) + (hourNote(m, state.fmt) ? '<br><small class="anchor">' + esc(hourNote(m, state.fmt)) + '</small>' : '')) + row('Ngày server', serverDayAt(state.open, m.ms)) +
       (ts ? row('Đến khi đổi mùa', esc(ts)) : '') +
       (m.dungeon ? row('Điều kiện vào', dungeonCond(m.dungeon).map(esc).join('<br>')) : '') +
       row('Loại', esc(c.label)) + row('Độ tin cậy', conf(m.confidence)) + row('Ước tính', m.est ? 'Có' : 'Không') + '</dl>' +
@@ -471,7 +478,7 @@ if (typeof document !== 'undefined') {
     const r = parseUserDate(e.target.value, state.fmt);
     if (r) { setErr('now', ''); liveNow = false; state.now = r.ms; renderAll(); }
   });
-  $('now').addEventListener('change', (e) => setErr('now', parseUserDate(e.target.value, state.fmt) ? '' : ERR() + ' hh:mm'));
+  $('now').addEventListener('change', (e) => setErr('now', parseUserDate(e.target.value, state.fmt) ? '' : ERR()));
   $('nowBtn').addEventListener('click', () => { liveNow = true; state.now = Date.now(); syncInputs(); renderAll(); });
   setInterval(() => {
     if (liveNow && document.activeElement !== $('now')) { state.now = Date.now(); $('now').value = msToUser(state.now, state.fmt); renderAll(); }
